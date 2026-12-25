@@ -123,7 +123,7 @@ Não é preciso criar credencial no n8n. O nó **Consultar OpenWeather** lê a c
 | `Curitiba, PR` | `🌤️ A temperatura em Curitiba é de 18°C.` |
 | `São Paulo,SP,BR` | `🌤️ A temperatura em São Paulo é de 20°C.` |
 | `Salvador` | `🌤️ A temperatura em Salvador é de 27°C.` |
-| `Belo Horizonta` | `❌ Cidade não encontrada. Use o formato Cidade,UF,BR (ex.: São Paulo,SP,BR).` |
+| `Bhlo Horiznta` | `❌ Cidade não encontrada. Use o formato Cidade,UF,BR (ex.: São Paulo,SP,BR).` |
 
 As temperaturas acima são apenas ilustrativas. O valor real depende do clima no momento da consulta.
 
