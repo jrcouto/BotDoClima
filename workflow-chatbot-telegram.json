@@ -1,0 +1,347 @@
+{
+  "name": "Bot do Clima",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "8716b684-5418-4d48-978f-814b46ea1586",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "c6c50e9d-9ca1-4583-969e-b9bfe8be881b"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "67f07b90-47b5-446c-94db-1043bf4adc64",
+              "name": "queue",
+              "value": "={{ String($json.message.text || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().split(',').map(p => p.trim().replace(/\\s+/g, ' ')).filter(p => p.length > 0).join(',').replace(/^(.+?)(,br)?$/, '$1,br') }}",
+              "type": "string"
+            },
+            {
+              "id": "8933ab3a-f3c1-4580-9f0b-b8c78360caff",
+              "name": "cidadeDigitada",
+              "value": "={{ String($json.message.text || '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "b808165d-238d-4229-9f76-30390d95e8ab",
+              "name": "chatId",
+              "value": "={{ $json.message.chat.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "22f6508a-5c20-4b79-891a-050a99990519",
+      "name": "Definir Cidade",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.openweathermap.org/data/2.5/weather",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.queue }}"
+            },
+            {
+              "name": "units",
+              "value": "metric"
+            },
+            {
+              "name": "lang",
+              "value": "pt_br"
+            },
+            {
+              "name": "appid",
+              "value": "={{ $env.OPENWEATHER_API_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "b58cfb88-1777-4544-be4e-34cee69a8e33",
+      "name": "Consultar OpenWeather",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "75dfc4c8-9d74-4705-8267-bfe2ec17eeae",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "1c6848c2-bd27-4cf6-88d1-dbf9ac9371d6",
+              "leftValue": "={{ $json.body && $json.body.main ? $json.body.main.temp : undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "72e45bee-f377-48c0-b3ee-b365088fe36f",
+              "leftValue": "={{ $json.body && $json.body.name ? $json.body.name : '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c2f0f80f-fc31-4e88-b038-d7a9daf1eaaa",
+      "name": "Resposta Válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Monta a mensagem final de forma deterministica.\n// Este no tambem serve de fallback quando o Gemini nao estiver ativo.\nconst resposta = $input.item.json.body || {};\nconst temperatura = Math.round(Number(resposta.main.temp));\nconst cidade = resposta.name || $('Definir Cidade').item.json.cidadeDigitada;\n\nreturn {\n  json: {\n    ok: true,\n    cidade,\n    temperatura,\n    message: `🌤️ A temperatura em ${cidade} é de ${temperatura}°C.`,\n  },\n};\n"
+      },
+      "id": "9b89e282-0b66-4388-b900-7d3e5f081e05",
+      "name": "Formatar Mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "id"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Reescreva a mensagem abaixo.\nCidade: {{ $json.cidade }}\nTemperatura: {{ $json.temperatura }}°C\nMensagem original: {{ $json.message }}"
+            }
+          ]
+        },
+        "simplify": true,
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {
+          "systemMessage": "Você reescreve mensagens curtas de um bot de clima no Telegram. Responda sempre em português do Brasil, de forma natural e amigável, em uma única frase curta. Mantenha exatamente o nome da cidade e o valor da temperatura recebidos, sem inventar dados. Comece a frase com o emoji 🌤️. Retorne somente um JSON no formato {\"message\":\"...\",\"ok\":true}.",
+          "temperature": 0.1,
+          "maxOutputTokens": 200,
+          "thinkingBudget": 0
+        }
+      },
+      "id": "21324b0e-0978-4e86-a9ab-2ab4f70ed2e8",
+      "name": "Google Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        200
+      ],
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Usa o texto do Gemini quando ele estiver ativo e responder no formato esperado.\n// Caso contrario (no desativado, sem credencial ou erro), usa a mensagem do fallback.\nconst fallback = $('Formatar Mensagem').item.json.message;\nconst dados = $input.item.json;\n\nlet texto = '';\nif (dados.content && Array.isArray(dados.content.parts)) {\n  texto = dados.content.parts.map(p => p.text || '').join('').trim();\n}\n\nlet message = fallback;\nif (texto) {\n  try {\n    const limpo = texto.replace(/^```(json)?/i, '').replace(/```$/, '').trim();\n    const parsed = JSON.parse(limpo);\n    if (parsed && parsed.ok === true && typeof parsed.message === 'string' && parsed.message.trim()) {\n      message = parsed.message.trim();\n    }\n  } catch (e) {\n    // resposta fora do formato, segue com o fallback\n  }\n}\n\nreturn { json: { message } };\n"
+      },
+      "id": "08d332cb-147d-44e2-84dc-45d4ed0e4778",
+      "name": "Mensagem Final",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Definir Cidade').item.json.chatId }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c0e93e6a-0196-4ac2-bc9d-0e115e57d73b",
+      "name": "Enviar Temperatura",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1540,
+        200
+      ],
+      "webhookId": "1ba07550-d893-4b63-8913-210b5b274e45"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Definir Cidade').item.json.chatId }}",
+        "text": "❌ Cidade não encontrada. Use o formato Cidade,UF,BR (ex.: São Paulo,SP,BR).",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c3433f43-fe54-41ff-9289-dac99c802830",
+      "name": "Enviar Erro",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        420
+      ],
+      "webhookId": "ecaa726b-d2f5-44e6-8b07-18926e77e62d"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Definir Cidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Definir Cidade": {
+      "main": [
+        [
+          {
+            "node": "Consultar OpenWeather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar OpenWeather": {
+      "main": [
+        [
+          {
+            "node": "Resposta Válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resposta Válida?": {
+      "main": [
+        [
+          {
+            "node": "Formatar Mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar Erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar Mensagem": {
+      "main": [
+        [
+          {
+            "node": "Google Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini": {
+      "main": [
+        [
+          {
+            "node": "Mensagem Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensagem Final": {
+      "main": [
+        [
+          {
+            "node": "Enviar Temperatura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
